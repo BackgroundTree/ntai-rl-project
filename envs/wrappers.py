@@ -81,3 +81,43 @@ class EpisodeMetricsWrapper(gym.Wrapper):
 def make_mask_fn() -> Callable[[gym.Env], np.ndarray]:
     """Adapter function passed to sb3_contrib.common.wrappers.ActionMasker."""
     return lambda env: env.unwrapped.action_masks()
+
+class CompactFeatureObsWrapper(gym.ObservationWrapper):
+    """
+    Fixed 14-dim local-lookahead representation for scaling DRL to large boards (N=100..500):
+      - [0]:    pos / N
+      - [1]:    min(1.0, (N - pos) / 6.0)  (endgame proximity)
+      - [2:8]:  valid_move flag for rolls 1..6 (1.0 if pos + r <= N else 0.0)
+      - [8:14]: clipped signed jump progress for rolls 1..6 in [-1, 1] (+1.0 on goal, -1.0 on overshoot)
+    """
+
+    def __init__(self, env: gym.Env) -> None:
+        super().__init__(env)
+        self.observation_space = spaces.Box(-1.0, 1.0, shape=(14,), dtype=np.float32)
+
+    def observation(self, obs: Any) -> np.ndarray:
+        base = self.env.unwrapped
+        n = base.n_squares
+        pos = base.pos
+
+        feats = np.zeros(14, dtype=np.float32)
+        feats[0] = float(pos) / float(n)
+        feats[1] = min(1.0, float(n - pos) / 6.0)
+
+        for idx, roll in enumerate(range(1, 7)):
+            target = pos + roll
+            if target > n:
+                feats[2 + idx] = 0.0
+                feats[8 + idx] = -1.0
+            else:
+                feats[2 + idx] = 1.0
+                if target == n:
+                    feats[8 + idx] = 1.0
+                else:
+                    landing = base.ladders.get(target, base.snakes.get(target, target))
+                    feats[8 + idx] = float(np.clip((landing - pos) / 25.0, -1.0, 1.0))
+
+        return feats
+
+    def action_masks(self) -> np.ndarray:
+        return self.env.unwrapped.action_masks()
