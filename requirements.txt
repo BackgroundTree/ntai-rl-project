@@ -1,0 +1,8 @@
+numpy>=1.26,<2.2
+pandas>=2.1
+matplotlib>=3.8
+seaborn>=0.13
+gymnasium>=1.0
+stable-baselines3>=2.4
+sb3-contrib>=2.4
+ipykernel>=6.29
