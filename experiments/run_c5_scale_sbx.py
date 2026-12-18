@@ -18,6 +18,7 @@ from envs.smart_dice_env import SmartDiceEnv
 from envs.wrappers import CompactFeatureObsWrapper, EpisodeMetricsWrapper, OneHotObsWrapper
 from utils.eval import EpisodeEvalAndStopCallback, detect_convergence, evaluate_agent
 from utils.plotting import plot_c5_sbx_speedup, plot_c5_scaling
+from configs.rewards import REWARD_PROFILES
 
 SCALE_BUDGETS: dict[str, dict[str, int]] = {
     "core_100": {"target_episodes": 3000, "drl_max_timesteps": 40_000, "eval_every": 50},
@@ -26,8 +27,10 @@ SCALE_BUDGETS: dict[str, dict[str, int]] = {
 }
 
 
-def _make_obs_env(board: BoardConfig, representation: str):
-    base = SmartDiceEnv(board.n_squares, board.snakes, board.ladders, mode="core", obs_mode="index")
+def _make_obs_env(board: BoardConfig, representation: str, rewards: dict[str, float] | None = None):
+    base = SmartDiceEnv(
+        board.n_squares, board.snakes, board.ladders, rewards=rewards, mode="core", obs_mode="index"
+    )
     if representation == "onehot":
         return OneHotObsWrapper(base)
     if representation == "compact":
