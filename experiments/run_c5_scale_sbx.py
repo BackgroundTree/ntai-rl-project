@@ -27,7 +27,11 @@ SCALE_BUDGETS: dict[str, dict[str, int]] = {
 }
 
 
-def _make_obs_env(board: BoardConfig, representation: str, rewards: dict[str, float] | None = None):
+def _make_obs_env(
+    board: BoardConfig,
+    representation: str,
+    rewards: dict[str, float] | None = None,
+):
     base = SmartDiceEnv(
         board.n_squares, board.snakes, board.ladders, rewards=rewards, mode="core", obs_mode="index"
     )
@@ -39,6 +43,7 @@ def _make_obs_env(board: BoardConfig, representation: str, rewards: dict[str, fl
 
 
 def run_scaling_experiment(seeds: list[int], scale: float, out_dir: Path) -> pd.DataFrame:
+    scale_rewards = REWARD_PROFILES["time_optimal"]
     rows: list[dict] = []
 
     for board_name in ("core_100", "scale_200", "scale_500"):
@@ -48,8 +53,8 @@ def run_scaling_experiment(seeds: list[int], scale: float, out_dir: Path) -> pd.
         max_steps = max(8_000, int(cfg["drl_max_timesteps"] * scale))
         eval_every = max(25, int(cfg["eval_every"] * scale))
 
-        bfs = bfs_shortest_path(board.n_squares, board.snakes, board.ladders)
-        vi = value_iteration_core(board.n_squares, board.snakes, board.ladders)
+        bfs = bfs_shortest_path(board.n_squares, board.snakes, board.ladders, rewards=scale_rewards)
+        vi = value_iteration_core(board.n_squares, board.snakes, board.ladders, rewards=scale_rewards)
 
         print(f"\n================ C5 Scaling: {board_name} (N={board.n_squares}) ================")
         print(f"Baselines -> BFS: {bfs['min_moves']} moves (ret={bfs['total_reward']:.0f}) | VI: {vi['moves']} moves (ret={vi['total_reward']:.0f})")
@@ -69,8 +74,8 @@ def run_scaling_experiment(seeds: list[int], scale: float, out_dir: Path) -> pd.
 
         for seed in seeds:
             # 1. Tabular Q-Learning
-            train_env = EpisodeMetricsWrapper(_make_obs_env(board, "index"))
-            eval_env = _make_obs_env(board, "index")
+            train_env = EpisodeMetricsWrapper(_make_obs_env(board, "index", rewards=scale_rewards))
+            eval_env = _make_obs_env(board, "index", rewards=scale_rewards)
             agent = TabularAgent(board.n_squares, 6, algo="q_learning", seed=seed, **TABULAR_DEFAULTS)
 
             eval_hist: list[dict] = []
@@ -106,11 +111,11 @@ def run_scaling_experiment(seeds: list[int], scale: float, out_dir: Path) -> pd.
 
             # 2. DQN (One-Hot) vs. DQN (Compact 14-dim Lookahead)
             for rep, label in (("onehot", "DQN (One-Hot)"), ("compact", "DQN (Compact)")):
-                tr_env = EpisodeMetricsWrapper(_make_obs_env(board, rep))
-                ev_env = _make_obs_env(board, rep)
+                tr_env = EpisodeMetricsWrapper(_make_obs_env(board, rep, rewards=scale_rewards))
+                ev_env = _make_obs_env(board, rep, rewards=scale_rewards)
 
                 overrides = {
-                    "gradient_steps": 1,  # Keep CPU scaling crisp across N=500
+                    "gradient_steps": 1,
                     "buffer_size": 50_000,
                     "learning_starts": 500,
                     "exploration_fraction": 0.35,
