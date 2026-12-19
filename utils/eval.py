@@ -41,7 +41,7 @@ def evaluate_agent(
             else:
                 action, _ = agent.predict(obs, deterministic=True)
 
-            obs, reward, terminated, truncated, info = env.step(int(action))
+            obs, reward, terminated, truncated, info = env.step(int(np.asarray(action).item()))
             ep_ret += float(reward)
             ep_moves += 1
             if info.get("invalid_move", False):

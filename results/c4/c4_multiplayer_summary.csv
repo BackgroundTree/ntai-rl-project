@@ -1,0 +1,9 @@
+opponent,algo,seed,eval_win_rate,eval_moves,eval_return,wall_clock_sec
+greedy,Naive BFS Policy,0,0.0,4.0,-61.0,0.0
+greedy,PPO,0,1.0,5.0,159.0,41.83
+greedy,PPO,42,1.0,5.0,159.0,40.56
+greedy,PPO,123,1.0,5.0,159.0,41.36
+random,Naive BFS Policy,0,1.0,4.02,159.98,0.0
+random,PPO,0,1.0,4.02,159.98,49.54
+random,PPO,42,1.0,4.02,159.98,37.03
+random,PPO,123,1.0,4.02,159.98,32.98

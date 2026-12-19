@@ -19,6 +19,11 @@ ALGO_COLORS: dict[str, str] = {
     "DQN (One-Hot)": "#2ca02c",
     "DQN (Compact)": "#17becf",
     "BFS": "#333333",
+    "Value Iteration": "#333333",
+    "Passive (No Reroll)": "#7f7f7f",
+    "Naive BFS Policy": "#7f7f7f",
+    "DQN (Full)": "#2ca02c",
+    "PPO (Full)": "#d62728",
 }
 
 
@@ -385,4 +390,208 @@ def plot_c6_reward_hacking(
     fig.suptitle("Challenge 6 — Reward Hacking Demonstration (c6_trap_50)", fontsize=14)
     fig.tight_layout()
     fig.savefig(out_dir / "c6_reward_hacking_trap.png", dpi=180)
+    plt.close(fig)
+
+def plot_c4_multiplayer(summary_df: pd.DataFrame, ep_df: pd.DataFrame, out_dir: Path, window: int = 50) -> None:
+    """Challenge 4: PPO win-rate learning curves + eval win rate vs Naive BFS baseline."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    fig, axes = plt.subplots(1, 2, figsize=(13, 5))
+
+    # Left: Training win rate over episodes per opponent
+    for opp, grp_opp in ep_df.groupby("opponent"):
+        parts = []
+        for _, grp in grp_opp.groupby("seed"):
+            g = grp.sort_values("episode").copy()
+            g["val"] = g["success"].rolling(window=window, min_periods=1).mean()
+            parts.append(g[["episode", "val"]])
+        agg = pd.concat(parts, ignore_index=True).groupby("episode")["val"].agg(["mean", "std"]).reset_index()
+        agg["std"] = agg["std"].fillna(0.0)
+        axes[0].plot(agg["episode"], agg["mean"], label=f"PPO vs. {opp}", linewidth=2.0)
+        axes[0].fill_between(agg["episode"], agg["mean"] - agg["std"], agg["mean"] + agg["std"], alpha=0.16)
+
+    axes[0].set_title(f"PPO Training Win Rate ({window}-ep rolling mean ± std)")
+    axes[0].set_xlabel("Training Episodes")
+    axes[0].set_ylabel("Win Rate")
+    axes[0].set_ylim(-0.05, 1.08)
+    axes[0].legend()
+
+    # Right: Evaluated win rate — PPO vs Naive Single-Player Shortest-Path
+    sns.barplot(
+        data=summary_df,
+        x="opponent",
+        y="eval_win_rate",
+        hue="algo",
+        palette=ALGO_COLORS,
+        errorbar="sd",
+        ax=axes[1],
+    )
+    axes[1].set_title("Evaluated Win Rate (Bump Rule Enabled)")
+    axes[1].set_xlabel("Opponent Type")
+    axes[1].set_ylabel("Win Rate")
+    axes[1].set_ylim(0.0, 1.12)
+    axes[1].legend(title="Agent")
+
+    fig.suptitle("Challenge 4 — 2-Player Competitive Race on core_50", fontsize=14)
+    fig.tight_layout()
+    fig.savefig(out_dir / "c4_multiplayer_results.png", dpi=180)
+    plt.close(fig)
+
+
+def plot_c3_dynamic(summary_df: pd.DataFrame, out_dir: Path) -> None:
+    """Challenge 3: Unseen-board generalization (50 held-out shuffled 30-square boards)."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    order = ["BFS", "Q-Learning", "DQN (Full)", "PPO (Full)", "RecurrentPPO"]
+    present = [a for a in order if a in summary_df["algo"].unique()]
+
+    fig, axes = plt.subplots(1, 3, figsize=(16, 4.8))
+    specs = [
+        ("eval_success_rate", "Success Rate on 50 Unseen Boards", "Success Rate"),
+        ("eval_moves", "Average Moves on 50 Unseen Boards", "Moves per Episode"),
+        ("eval_return", "Average Return (time_optimal)", "Cumulative Return"),
+    ]
+    for ax, (col, title, ylabel) in zip(axes, specs):
+        sns.barplot(
+            data=summary_df,
+            x="algo",
+            y=col,
+            order=present,
+            palette=[ALGO_COLORS.get(a, "#4c72b0") for a in present],
+            errorbar="sd",
+            ax=ax,
+        )
+        if col == "eval_success_rate":
+            ax.set_ylim(0.0, 1.12)
+        ax.set_title(title)
+        ax.set_xlabel("")
+        ax.set_ylabel(ylabel)
+        ax.tick_params(axis="x", rotation=18)
+
+    fig.suptitle("Challenge 3 — Generalization Across Dynamic Shuffled Boards (N=30)", fontsize=14)
+    fig.tight_layout()
+    fig.savefig(out_dir / "c3_dynamic_generalization.png", dpi=180)
+    plt.close(fig)
+
+
+def plot_c2_shield(summary_df: pd.DataFrame, ep_df: pd.DataFrame, out_dir: Path, window: int = 50) -> None:
+    """Challenge 2: MaskablePPO vs PPO vs Q-Learning vs VI (return + invalid actions)."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    fig, axes = plt.subplots(1, 3, figsize=(16, 4.8))
+
+    # Panel 1: Training return curves
+    agg_r = _aggregate_metric(ep_df, "return", window=window)
+    for algo, grp in agg_r.groupby("algo"):
+        c = ALGO_COLORS.get(algo)
+        axes[0].plot(grp["episode"], grp["mean"], label=algo, color=c, linewidth=2.0)
+        axes[0].fill_between(grp["episode"], grp["mean"] - grp["std"], grp["mean"] + grp["std"], color=c, alpha=0.15)
+    vi_ret = summary_df.loc[summary_df["algo"] == "Value Iteration", "eval_return"].mean()
+    axes[0].axhline(vi_ret, color="black", linestyle="--", linewidth=1.3, label=f"VI Optimal ({vi_ret:.1f})")
+    axes[0].set_title("Training Return vs. Episodes")
+    axes[0].set_xlabel("Training Episodes")
+    axes[0].set_ylabel("Cumulative Return")
+    axes[0].legend(fontsize=8)
+
+    # Panel 2: Training invalid moves per episode (exposes MaskablePPO benefit)
+    agg_inv = _aggregate_metric(ep_df, "invalid_moves", window=window)
+    for algo, grp in agg_inv.groupby("algo"):
+        c = ALGO_COLORS.get(algo)
+        axes[1].plot(grp["episode"], grp["mean"], label=algo, color=c, linewidth=2.0)
+        axes[1].fill_between(grp["episode"], grp["mean"] - grp["std"], grp["mean"] + grp["std"], color=c, alpha=0.15)
+    axes[1].set_title("Training Invalid Moves / Ep (Incl. Spent Shield)")
+    axes[1].set_xlabel("Training Episodes")
+    axes[1].set_ylabel("Invalid Actions per Episode")
+    axes[1].legend(fontsize=8)
+
+    # Panel 3: Final evaluated return bars
+    order = ["Value Iteration", "Q-Learning", "PPO", "MaskablePPO"]
+    present = [a for a in order if a in summary_df["algo"].unique()]
+    sns.barplot(
+        data=summary_df,
+        x="algo",
+        y="eval_return",
+        order=present,
+        palette=[ALGO_COLORS.get(a, "#4c72b0") for a in present],
+        errorbar="sd",
+        ax=axes[2],
+    )
+    axes[2].set_title("Evaluated Return (200 Stochastic Games)")
+    axes[2].set_xlabel("")
+    axes[2].set_ylabel("Mean Cumulative Return")
+    axes[2].tick_params(axis="x", rotation=15)
+
+    fig.suptitle("Challenge 2 — Limited Snake Shield & Action Masking (core_50)", fontsize=14)
+    fig.tight_layout()
+    fig.savefig(out_dir / "c2_shield_masking.png", dpi=180)
+    plt.close(fig)
+
+
+def plot_c1_stochastic(summary_df: pd.DataFrame, ep_df: pd.DataFrame, out_dir: Path, window: int = 50) -> None:
+    """Challenge 1: Stochastic dice comparison — Passive, VI, Q-Learning, DQN, QR-DQN."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    fig, axes = plt.subplots(1, 2, figsize=(13.5, 5))
+
+    # Left: Training return curves
+    agg_r = _aggregate_metric(ep_df, "return", window=window)
+    for algo, grp in agg_r.groupby("algo"):
+        c = ALGO_COLORS.get(algo)
+        axes[0].plot(grp["episode"], grp["mean"], label=algo, color=c, linewidth=2.0)
+        axes[0].fill_between(grp["episode"], grp["mean"] - grp["std"], grp["mean"] + grp["std"], color=c, alpha=0.15)
+    vi_ret = summary_df.loc[summary_df["algo"] == "Value Iteration", "eval_return"].mean()
+    pass_ret = summary_df.loc[summary_df["algo"] == "Passive (No Reroll)", "eval_return"].mean()
+    axes[0].axhline(vi_ret, color="black", linestyle="--", linewidth=1.3, label=f"VI Optimal ({vi_ret:.1f})")
+    axes[0].axhline(pass_ret, color="#7f7f7f", linestyle=":", linewidth=1.3, label=f"Passive d6 ({pass_ret:.1f})")
+    axes[0].set_title(f"Training Return ({window}-ep rolling mean ± std)")
+    axes[0].set_xlabel("Training Episodes")
+    axes[0].set_ylabel("Cumulative Return")
+    axes[0].legend(fontsize=8)
+
+    # Right: Evaluated return & moves comparison
+    order = ["Passive (No Reroll)", "Q-Learning", "DQN", "QR-DQN", "Value Iteration"]
+    present = [a for a in order if a in summary_df["algo"].unique()]
+    sns.barplot(
+        data=summary_df,
+        x="algo",
+        y="eval_return",
+        order=present,
+        palette=[ALGO_COLORS.get(a, "#4c72b0") for a in present],
+        errorbar="sd",
+        ax=axes[1],
+    )
+    axes[1].set_title("Evaluated Return (200 Stochastic Games)")
+    axes[1].set_xlabel("")
+    axes[1].set_ylabel("Mean Cumulative Return")
+    axes[1].tick_params(axis="x", rotation=18)
+
+    fig.suptitle("Challenge 1 — Stochastic Dice with 1 Reroll/Turn (core_50)", fontsize=14)
+    fig.tight_layout()
+    fig.savefig(out_dir / "c1_stochastic_comparison.png", dpi=180)
+    plt.close(fig)
+
+
+def plot_c1_qrdqn_quantiles(quantiles: np.ndarray, state_label: str, out_dir: Path) -> None:
+    """Challenge 1: Visualizes QR-DQN's 50 learned return quantiles for KEEP vs. REROLL."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    n_q = quantiles.shape[0]
+    taus = (np.arange(n_q) + 0.5) / n_q
+
+    fig, axes = plt.subplots(1, 2, figsize=(13, 4.8))
+
+    # Left: Quantile function (CDF inverse)
+    axes[0].plot(taus, np.sort(quantiles[:, 0]), label=f"KEEP (mean={quantiles[:, 0].mean():.1f})", color="#d62728", linewidth=2.2)
+    axes[0].plot(taus, np.sort(quantiles[:, 1]), label=f"REROLL (mean={quantiles[:, 1].mean():.1f})", color="#2ca02c", linewidth=2.2)
+    axes[0].set_title("Learned Return Quantile Function")
+    axes[0].set_xlabel("Quantile Probability τ")
+    axes[0].set_ylabel("Predicted Discounted Return")
+    axes[0].legend()
+
+    # Right: Distribution histogram / KDE showing multimodal risk vs. reward
+    sns.histplot(quantiles[:, 0], bins=15, kde=True, stat="density", alpha=0.45, color="#d62728", label="KEEP (Snake 27→10)", ax=axes[1])
+    sns.histplot(quantiles[:, 1], bins=15, kde=True, stat="density", alpha=0.45, color="#2ca02c", label="REROLL (Chance at Ladder 30→42)", ax=axes[1])
+    axes[1].set_title("Return Distribution Across 50 Quantiles")
+    axes[1].set_xlabel("Predicted Discounted Return")
+    axes[1].set_ylabel("Density")
+    axes[1].legend()
+
+    fig.suptitle(f"QR-DQN Distributional Value Inspection — {state_label}", fontsize=13)
+    fig.tight_layout()
+    fig.savefig(out_dir / "c1_qrdqn_quantile_distribution.png", dpi=180)
     plt.close(fig)
