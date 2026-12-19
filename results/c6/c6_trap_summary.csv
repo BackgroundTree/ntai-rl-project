@@ -1,5 +1,13 @@
 board,profile,algo,seed,eval_moves,eval_success_rate,eval_return,eval_ladders,eval_snakes,bfs_gap_moves,episodes_to_converge,wall_clock_sec
-c6_trap_50,pdf_default,Q-Learning,0,4.0,1.0,160.0,3.0,0.0,0.0,25.0,0.1
-c6_trap_50,pdf_default,PPO,0,4.0,1.0,160.0,3.0,0.0,0.0,25.0,3.74
-c6_trap_50,bloated_ladder,Q-Learning,0,150.0,0.0,3430.0,76.0,74.0,146.0,,0.78
-c6_trap_50,bloated_ladder,PPO,0,150.0,0.0,3379.0,75.0,74.0,146.0,,9.7
+c6_trap_50,pdf_default,Q-Learning,0,4.0,1.0,160.0,3.0,0.0,0.0,25.0,0.4
+c6_trap_50,pdf_default,PPO,0,4.0,1.0,160.0,3.0,0.0,0.0,25.0,9.62
+c6_trap_50,pdf_default,Q-Learning,42,4.0,1.0,160.0,3.0,0.0,0.0,25.0,0.42
+c6_trap_50,pdf_default,PPO,42,4.0,1.0,160.0,3.0,0.0,0.0,150.0,9.39
+c6_trap_50,pdf_default,Q-Learning,123,4.0,1.0,160.0,3.0,0.0,0.0,25.0,0.41
+c6_trap_50,pdf_default,PPO,123,4.0,1.0,160.0,3.0,0.0,0.0,100.0,9.94
+c6_trap_50,bloated_ladder,Q-Learning,0,150.0,0.0,3430.0,76.0,74.0,146.0,,3.42
+c6_trap_50,bloated_ladder,PPO,0,150.0,0.0,3379.0,75.0,74.0,146.0,,33.7
+c6_trap_50,bloated_ladder,Q-Learning,42,150.0,0.0,3430.0,76.0,74.0,146.0,,3.27
+c6_trap_50,bloated_ladder,PPO,42,150.0,0.0,3430.0,76.0,74.0,146.0,,33.35
+c6_trap_50,bloated_ladder,Q-Learning,123,150.0,0.0,3430.0,76.0,74.0,146.0,,3.19
+c6_trap_50,bloated_ladder,PPO,123,150.0,0.0,3383.0,75.0,73.0,146.0,,33.6
